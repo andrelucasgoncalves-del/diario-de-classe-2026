@@ -1,6 +1,8 @@
 import { ORDEM_TURMAS, TURMAS_INICIAIS } from '../data/turmas2026';
 
 export const STORAGE_KEY = 'diario_classe_lucas_2026_v3';
+export const MEDIA_APROVACAO = 6;
+export const TRIMESTRES = [1, 2, 3];
 
 export const STATUS_CONFIG = {
   fez: {
@@ -15,8 +17,8 @@ export const STATUS_CONFIG = {
   parcial: {
     key: 'parcial',
     label: 'Parcial',
-    shortLabel: '50%',
-    percentLabel: '50%',
+    shortLabel: 'Parcial',
+    percentLabel: 'Parcial',
     badgeClass: 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200',
     activeButtonClass: 'bg-amber-500 text-white border-amber-500 shadow-sm',
     inactiveButtonClass: 'bg-white text-amber-700 border-amber-200 hover:bg-amber-50'
@@ -24,7 +26,7 @@ export const STATUS_CONFIG = {
   nao_fez: {
     key: 'nao_fez',
     label: 'Não fez',
-    shortLabel: 'Não',
+    shortLabel: '0',
     percentLabel: '0%',
     badgeClass: 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200',
     activeButtonClass: 'bg-rose-600 text-white border-rose-600 shadow-sm',
@@ -47,6 +49,20 @@ export function roundScore(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
+export function getScoreSteps(valorMax = 10) {
+  const max = Number(valorMax) > 0 ? Number(valorMax) : 10;
+  return [0, 0.2, 0.4, 0.6, 0.8, 1].map((ratio) => roundScore(max * ratio));
+}
+
+export function inferStatusFromScore(score, valorMax = 10) {
+  if (score === null || score === undefined || Number.isNaN(Number(score))) return null;
+  const max = Number(valorMax) > 0 ? Number(valorMax) : 10;
+  const val = Number(score);
+  if (val >= max) return 'fez';
+  if (val <= 0) return 'nao_fez';
+  return 'parcial';
+}
+
 export function getNextStatus(currentStatus) {
   const idx = STATUS_CYCLE.indexOf(currentStatus || null);
   if (idx === -1 || idx === STATUS_CYCLE.length - 1) return STATUS_CYCLE[0];
@@ -56,7 +72,7 @@ export function getNextStatus(currentStatus) {
 export function getDefaultScoreForStatus(status, valorMax) {
   const max = Number(valorMax) || 0;
   if (status === 'fez') return roundScore(max);
-  if (status === 'parcial') return roundScore(max * 0.5);
+  if (status === 'parcial') return roundScore(max * 0.6);
   if (status === 'nao_fez') return 0;
   return null; // justificado or null
 }
@@ -80,10 +96,17 @@ export function createInitialData() {
     };
   }
   return {
-    version: 3,
+    version: 4,
     updatedAt: new Date().toISOString(),
     turmas
   };
+}
+
+function normalizeTrimestre(rawVal) {
+  const n = Number(rawVal);
+  if (!n || Number.isNaN(n) || n < 1) return 1;
+  if (n > 3) return 3; // mapeia 4º Bimestre legado para 3º Trimestre
+  return Math.floor(n);
 }
 
 export function normalizeLoadedData(raw) {
@@ -105,8 +128,8 @@ export function normalizeLoadedData(raw) {
               id: String(atv.id),
               titulo: String(atv.titulo || 'Atividade'),
               data: String(atv.data || getTodayISO()),
-              valorMax: Number(atv.valorMax) || 1,
-              bimestre: Number(atv.bimestre) || 1
+              valorMax: Number(atv.valorMax) || 10,
+              trimestre: normalizeTrimestre(atv.trimestre ?? atv.bimestre ?? 1)
             }))
           : [],
         registros: saved.registros && typeof saved.registros === 'object' ? saved.registros : {}
@@ -117,7 +140,7 @@ export function normalizeLoadedData(raw) {
   }
 
   return {
-    version: 3,
+    version: 4,
     updatedAt: raw.updatedAt || new Date().toISOString(),
     turmas
   };

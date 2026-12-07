@@ -1,32 +1,39 @@
 import React, { useState } from 'react';
 import {
-  Check,
   CheckCheck,
   Edit3,
   Trash2,
   Plus,
-  Minus,
-  X,
   FileCheck2,
   MessageSquare,
   UserCog
 } from 'lucide-react';
 import {
-  STATUS_CONFIG,
+  MEDIA_APROVACAO,
   calcularResumoAluno,
   formatDateBR,
   formatScore,
   getEffectiveScore,
-  getNextStatus,
-  registroKey
+  getScoreSteps,
+  inferStatusFromScore,
+  registroKey,
+  roundScore
 } from '../utils/storage';
 
-function StatusIcon({ status }) {
-  if (status === 'fez') return <Check className="w-3.5 h-3.5 stroke-[2.8]" />;
-  if (status === 'parcial') return <Minus className="w-3.5 h-3.5 stroke-[2.8]" />;
-  if (status === 'nao_fez') return <X className="w-3.5 h-3.5 stroke-[2.8]" />;
-  if (status === 'justificado') return <FileCheck2 className="w-3.5 h-3.5 stroke-[2.3]" />;
-  return <span className="w-2 h-2 rounded-full bg-slate-300" />;
+function formatStepLabel(step) {
+  return Number.isInteger(step) ? String(step) : formatScore(step);
+}
+
+function getStepActiveClass(step, valorMax) {
+  const max = Number(valorMax) > 0 ? Number(valorMax) : 10;
+  const score10 = (step / max) * 10;
+  if (score10 >= MEDIA_APROVACAO) {
+    return 'bg-emerald-600 text-white border-emerald-600 shadow-sm';
+  }
+  if (score10 >= 4) {
+    return 'bg-amber-500 text-white border-amber-500 shadow-sm';
+  }
+  return 'bg-rose-600 text-white border-rose-600 shadow-sm';
 }
 
 export default function GridView({
@@ -43,28 +50,32 @@ export default function GridView({
 }) {
   const [editingObs, setEditingObs] = useState(null); // { alunoId, atividadeId, alunoNome, atvTitulo, text }
 
-  const handleCycleStatus = (alunoId, atividade) => {
+  const handleSelectStepScore = (alunoId, atividade, stepValue) => {
     const key = registroKey(alunoId, atividade.id);
     const current = registros[key];
-    const nextStatus = getNextStatus(current?.status || null);
-    onSetRegistro(alunoId, atividade.id, nextStatus, atividade.valorMax);
-  };
+    const currentScore = getEffectiveScore(current, atividade.valorMax);
 
-  const handleScoreChange = (alunoId, atividade, rawVal) => {
-    const cleaned = rawVal.replace(',', '.');
-    if (cleaned === '') {
-      onSetRegistro(alunoId, atividade.id, undefined, atividade.valorMax, { nota: null });
+    // Tocar novamente na nota já selecionada limpa o lançamento
+    if (
+      current?.status !== 'justificado' &&
+      currentScore !== null &&
+      Math.abs(roundScore(currentScore) - roundScore(stepValue)) < 0.001
+    ) {
+      onSetRegistro(alunoId, atividade.id, null, atividade.valorMax, { nota: null });
       return;
     }
-    const parsed = parseFloat(cleaned);
-    if (Number.isNaN(parsed) || parsed < 0) return;
 
-    const max = Number(atividade.valorMax) || 1;
-    let inferredStatus = 'parcial';
-    if (parsed >= max) inferredStatus = 'fez';
-    else if (parsed === 0) inferredStatus = 'nao_fez';
+    const inferredStatus = inferStatusFromScore(stepValue, atividade.valorMax);
+    onSetRegistro(alunoId, atividade.id, inferredStatus, atividade.valorMax, {
+      nota: roundScore(stepValue)
+    });
+  };
 
-    onSetRegistro(alunoId, atividade.id, inferredStatus, atividade.valorMax, { nota: parsed });
+  const handleToggleJustificado = (alunoId, atividade) => {
+    const key = registroKey(alunoId, atividade.id);
+    const current = registros[key];
+    const nextStatus = current?.status === 'justificado' ? null : 'justificado';
+    onSetRegistro(alunoId, atividade.id, nextStatus, atividade.valorMax, { nota: null });
   };
 
   const handleSaveObs = (e) => {
@@ -94,22 +105,22 @@ export default function GridView({
       {atividades.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 px-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-slate-700">Toque rápido:</span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-medium">
-              <Check className="w-3 h-3" /> Fez (100%)
+            <span className="font-semibold text-slate-700">Escala rápida:</span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-semibold">
+              6 • 8 • 10 (Na média ≥ 6,0)
             </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-medium">
-              <Minus className="w-3 h-3" /> Parcial (50%)
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-semibold">
+              4 (Atenção)
             </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-medium">
-              <X className="w-3 h-3" /> Não fez (0%)
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-semibold">
+              0 • 2 (Abaixo)
             </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 font-medium">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 font-semibold">
               <FileCheck2 className="w-3 h-3" /> Justificado
             </span>
           </div>
           <span className="text-slate-400 hidden sm:inline">
-            Toque no selo para alternar status ou digite a nota diretamente
+            Toque na nota para lançar • toque novamente para limpar
           </span>
         </div>
       )}
@@ -148,14 +159,17 @@ export default function GridView({
                   </th>
                 ) : (
                   atividades.map((atv) => {
-                    const feitosCount = alunos.filter(
-                      (a) => registros[registroKey(a.id, atv.id)]?.status === 'fez'
-                    ).length;
+                    const maxVal = Number(atv.valorMax) || 10;
+                    const naMediaCount = alunos.filter((a) => {
+                      const reg = registros[registroKey(a.id, atv.id)];
+                      const sc = getEffectiveScore(reg, maxVal);
+                      return sc !== null && (sc / maxVal) * 10 >= MEDIA_APROVACAO;
+                    }).length;
 
                     return (
                       <th
                         key={atv.id}
-                        className="px-2.5 py-2 min-w-[148px] max-w-[180px] border-r border-slate-200 align-top"
+                        className="px-2.5 py-2 min-w-[248px] max-w-[280px] border-r border-slate-200 align-top"
                       >
                         <div className="flex flex-col gap-1.5">
                           <div className="flex items-start justify-between gap-1">
@@ -187,7 +201,7 @@ export default function GridView({
 
                           <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
                             <span className="bg-blue-100 text-blue-800 font-semibold px-1.5 py-0.5 rounded">
-                              {atv.bimestre}ºB
+                              {atv.trimestre}ºT
                             </span>
                             <span>{formatDateBR(atv.data)}</span>
                             <span className="ml-auto font-semibold text-slate-700">
@@ -199,12 +213,12 @@ export default function GridView({
                             type="button"
                             onClick={() => onMarcarTodosFeito(atv)}
                             className="w-full inline-flex items-center justify-center gap-1 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-emerald-800 border border-emerald-200 rounded-lg py-1 px-2 transition"
-                            title="Marcar todos os alunos visíveis como Fez (100%)"
+                            title="Lançar nota máxima para todos os alunos visíveis"
                           >
                             <CheckCheck className="w-3.5 h-3.5 shrink-0" />
-                            <span>Todos Fez</span>
+                            <span>Nota máx. todos</span>
                             <span className="text-[10px] text-emerald-700/80">
-                              ({feitosCount}/{alunos.length})
+                              ({naMediaCount}/{alunos.length})
                             </span>
                           </button>
                         </div>
@@ -215,12 +229,12 @@ export default function GridView({
 
                 {/* Summary Column Header */}
                 {atividades.length > 0 && (
-                  <th className="px-3 py-2.5 min-w-[112px] bg-slate-100 text-center">
+                  <th className="px-3 py-2.5 min-w-[116px] bg-slate-100 text-center">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
                       Soma / Média
                     </span>
                     <span className="text-[10px] font-medium text-slate-400">
-                      Acumulado
+                      Mín. 6,0
                     </span>
                   </th>
                 )}
@@ -274,45 +288,73 @@ export default function GridView({
                         const key = registroKey(aluno.id, atv.id);
                         const reg = registros[key];
                         const status = reg?.status || null;
-                        const statusCfg = status ? STATUS_CONFIG[status] : null;
                         const score = getEffectiveScore(reg, atv.valorMax);
+                        const steps = getScoreSteps(atv.valorMax);
                         const hasObs = Boolean(reg?.obs && reg.obs.trim());
+                        const isJustificado = status === 'justificado';
+                        const isLegacyOffScale =
+                          !isJustificado &&
+                          score !== null &&
+                          !steps.some((st) => Math.abs(roundScore(st) - roundScore(score)) < 0.001);
 
                         return (
                           <td
                             key={atv.id}
                             className="px-2 py-1.5 border-r border-slate-100 align-middle"
                           >
-                            <div className="flex items-center gap-1.5">
-                              {/* 1-tap Status Button */}
+                            <div className="flex items-center gap-1">
+                              {/* Quick-tap Score Scale Buttons (0, 2, 4, 6, 8, 10) */}
+                              <div className="flex items-center gap-0.5 flex-1">
+                                {steps.map((step) => {
+                                  const isSelected =
+                                    !isJustificado &&
+                                    score !== null &&
+                                    Math.abs(roundScore(score) - roundScore(step)) < 0.001;
+                                  return (
+                                    <button
+                                      key={step}
+                                      type="button"
+                                      onClick={() => handleSelectStepScore(aluno.id, atv, step)}
+                                      className={`flex-1 min-w-[26px] h-7 px-1 rounded-md border text-[11px] font-bold transition active:scale-95 ${
+                                        isSelected
+                                          ? getStepActiveClass(step, atv.valorMax)
+                                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+                                      }`}
+                                      title={
+                                        isSelected
+                                          ? `Nota ${formatScore(step)} (toque novamente para limpar)`
+                                          : `Lançar ${formatScore(step)}`
+                                      }
+                                    >
+                                      {formatStepLabel(step)}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              {/* Legacy Off-Scale Score Badge (kept visible until changed) */}
+                              {isLegacyOffScale && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold shrink-0"
+                                  title="Nota anterior fora da escala 0-2-4-6-8-10"
+                                >
+                                  {formatScore(score)}
+                                </span>
+                              )}
+
+                              {/* Justificado Toggle Button */}
                               <button
                                 type="button"
-                                onClick={() => handleCycleStatus(aluno.id, atv)}
-                                className={`flex-1 inline-flex items-center justify-center gap-1 h-8 px-2 rounded-lg border text-xs font-semibold transition active:scale-95 ${
-                                  statusCfg
-                                    ? statusCfg.badgeClass
-                                    : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100 hover:text-slate-600'
+                                onClick={() => handleToggleJustificado(aluno.id, atv)}
+                                className={`h-7 px-1.5 rounded-md border text-[10px] font-bold transition active:scale-95 shrink-0 ${
+                                  isJustificado
+                                    ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                                    : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-sky-50 hover:text-sky-700'
                                 }`}
-                                title="Toque para alternar: Fez → Parcial → Não fez → Justificado"
+                                title={isJustificado ? 'Remover justificativa' : 'Marcar como Justificado'}
                               >
-                                <StatusIcon status={status} />
-                                <span>{statusCfg ? statusCfg.shortLabel : '—'}</span>
+                                J
                               </button>
-
-                              {/* Direct Numeric Score Input */}
-                              <input
-                                type="number"
-                                step="0.1"
-                                min="0"
-                                inputMode="decimal"
-                                value={score === null ? '' : score}
-                                onChange={(e) =>
-                                  handleScoreChange(aluno.id, atv, e.target.value)
-                                }
-                                placeholder="0.0"
-                                className="w-12 h-8 text-center text-xs font-semibold text-slate-800 bg-slate-50 focus:bg-white border border-slate-200 focus:border-blue-500 rounded-lg outline-none transition"
-                                aria-label={`Nota de ${aluno.nome} em ${atv.titulo}`}
-                              />
 
                               {/* Quick Note Button */}
                               <button
@@ -355,9 +397,9 @@ export default function GridView({
                             className={`mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
                               resumo.media10 === null
                                 ? 'bg-slate-200 text-slate-500'
-                                : resumo.media10 >= 7
+                                : resumo.media10 >= MEDIA_APROVACAO
                                 ? 'bg-emerald-100 text-emerald-800'
-                                : resumo.media10 >= 5
+                                : resumo.media10 >= 4
                                 ? 'bg-amber-100 text-amber-800'
                                 : 'bg-rose-100 text-rose-800'
                             }`}

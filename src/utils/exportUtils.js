@@ -1,4 +1,5 @@
 import {
+  MEDIA_APROVACAO,
   STATUS_CONFIG,
   calcularResumoAluno,
   formatDateFullBR,
@@ -42,18 +43,19 @@ export function exportBackupJSON(appData) {
   );
 }
 
-export function exportTurmaCSV(nomeTurma, turmaData, atividadesVisiveis, bimestreLabel) {
+export function exportTurmaCSV(nomeTurma, turmaData, atividadesVisiveis, trimestreLabel) {
   const { alunos, registros } = turmaData;
   const headers = [
     'Nº',
     'Matrícula',
     'Aluno',
     ...atividadesVisiveis.map(
-      (a) => `${a.titulo} (${a.bimestre}º Bim - ${formatDateFullBR(a.data)} - Max ${formatScore(a.valorMax)})`
+      (a) => `${a.titulo} (${a.trimestre}º Trim - ${formatDateFullBR(a.data)} - Max ${formatScore(a.valorMax)})`
     ),
     'Total Obtido',
     'Total Possível',
     'Média (0-10)',
+    'Situação (Média 6,0)',
     'Aproveitamento (%)'
   ];
 
@@ -65,14 +67,20 @@ export function exportTurmaCSV(nomeTurma, turmaData, atividadesVisiveis, bimestr
       const score = getEffectiveScore(reg, atv.valorMax);
       const statusText = reg.status ? STATUS_CONFIG[reg.status]?.label || '' : '';
       const obsText = reg.obs ? ` [Obs: ${reg.obs}]` : '';
-      if (score !== null && statusText) {
-        return `${formatScore(score)} (${statusText})${obsText}`;
-      }
       if (score !== null) {
         return `${formatScore(score)}${obsText}`;
       }
       return `${statusText}${obsText}`.trim();
     });
+
+    const situacao =
+      resumo.media10 === null
+        ? ''
+        : resumo.media10 >= MEDIA_APROVACAO
+        ? 'Na média'
+        : resumo.media10 >= 4
+        ? 'Atenção'
+        : 'Abaixo';
 
     return [
       index + 1,
@@ -82,12 +90,13 @@ export function exportTurmaCSV(nomeTurma, turmaData, atividadesVisiveis, bimestr
       formatScore(resumo.totalObtido),
       formatScore(resumo.totalPossivel),
       resumo.media10 !== null ? formatScore(resumo.media10) : '',
+      situacao,
       resumo.percentual !== null ? `${resumo.percentual}%` : ''
     ];
   });
 
   const csvLines = [
-    [`EREFEM Pedro Pires Ferreira (2026) - Boletim da Turma ${nomeTurma} (${bimestreLabel})`],
+    [`EREFEM Pedro Pires Ferreira (2026) - Boletim da Turma ${nomeTurma} (${trimestreLabel})`],
     [],
     headers,
     ...rows

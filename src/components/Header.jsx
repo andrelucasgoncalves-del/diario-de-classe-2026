@@ -12,14 +12,13 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { ORDEM_TURMAS } from '../data/turmas2026';
-import { formatScore } from '../utils/storage';
+import { MEDIA_APROVACAO, formatScore } from '../utils/storage';
 
-const BIMESTRES = [
+const TRIMESTRES = [
   { value: 'todos', label: 'Todos' },
-  { value: 1, label: '1º Bim' },
-  { value: 2, label: '2º Bim' },
-  { value: 3, label: '3º Bim' },
-  { value: 4, label: '4º Bim' }
+  { value: 1, label: '1º Trim' },
+  { value: 2, label: '2º Trim' },
+  { value: 3, label: '3º Trim' }
 ];
 
 export default function Header({
@@ -28,8 +27,8 @@ export default function Header({
   onSelectTurma,
   modoVisualizacao,
   onChangeModo,
-  bimestreFiltro,
-  onChangeBimestre,
+  trimestreFiltro,
+  onChangeTrimestre,
   busca,
   onChangeBusca,
   totalAlunos,
@@ -167,9 +166,9 @@ export default function Header({
                   className={`inline-flex items-center gap-1 font-semibold px-2 py-1 rounded-lg ${
                     estatisticas.mediaGeral10 === null
                       ? 'bg-slate-100 text-slate-500'
-                      : estatisticas.mediaGeral10 >= 7
+                      : estatisticas.mediaGeral10 >= MEDIA_APROVACAO
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : estatisticas.mediaGeral10 >= 5
+                      : estatisticas.mediaGeral10 >= 4
                       ? 'bg-amber-50 text-amber-700 border border-amber-200'
                       : 'bg-rose-50 text-rose-700 border border-rose-200'
                   }`}
@@ -213,24 +212,24 @@ export default function Header({
             </div>
           </div>
 
-          {/* Second Row: Bimestre Filter + Quick Search */}
+          {/* Second Row: Trimestre Filter + Quick Search */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-            {/* Bimestre Pills */}
+            {/* Trimestre Pills */}
             <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-              {BIMESTRES.map((bim) => {
-                const active = bimestreFiltro === bim.value;
+              {TRIMESTRES.map((trim) => {
+                const active = trimestreFiltro === trim.value;
                 return (
                   <button
-                    key={String(bim.value)}
+                    key={String(trim.value)}
                     type="button"
-                    onClick={() => onChangeBimestre(bim.value)}
+                    onClick={() => onChangeTrimestre(trim.value)}
                     className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition whitespace-nowrap ${
                       active
                         ? 'bg-blue-900 text-white shadow-sm'
                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                     }`}
                   >
-                    {bim.label}
+                    {trim.label}
                   </button>
                 );
               })}

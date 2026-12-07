@@ -30,7 +30,7 @@ export default function App() {
   const [appData, setAppData] = useState(() => loadAppData());
   const [turmaAtiva, setTurmaAtiva] = useState(ORDEM_TURMAS[0]);
   const [modoVisualizacao, setModoVisualizacao] = useState('grade'); // 'grade' | 'sala'
-  const [bimestreFiltro, setBimestreFiltro] = useState('todos'); // 'todos' | 1 | 2 | 3 | 4
+  const [trimestreFiltro, setTrimestreFiltro] = useState('todos'); // 'todos' | 1 | 2 | 3
   const [busca, setBusca] = useState('');
   const [atividadeAtivaSalaId, setAtividadeAtivaSalaId] = useState(null);
 
@@ -67,9 +67,9 @@ export default function App() {
 
   const atividadesVisiveis = useMemo(() => {
     const lista = dadosTurma.atividades || [];
-    if (bimestreFiltro === 'todos') return lista;
-    return lista.filter((a) => Number(a.bimestre) === Number(bimestreFiltro));
-  }, [dadosTurma.atividades, bimestreFiltro]);
+    if (trimestreFiltro === 'todos') return lista;
+    return lista.filter((a) => Number(a.trimestre) === Number(trimestreFiltro));
+  }, [dadosTurma.atividades, trimestreFiltro]);
 
   // Keep active classroom activity synced when changing class or filter
   useEffect(() => {
@@ -103,8 +103,8 @@ export default function App() {
     [dadosTurma.alunos, atividadesVisiveis, dadosTurma.registros]
   );
 
-  const bimestreLabel =
-    bimestreFiltro === 'todos' ? 'Todos os Bimestres' : `${bimestreFiltro}º Bimestre`;
+  const trimestreLabel =
+    trimestreFiltro === 'todos' ? 'Todos os Trimestres' : `${trimestreFiltro}º Trimestre`;
 
   // Update a student's record for an activity
   const handleSetRegistro = (
@@ -188,7 +188,7 @@ export default function App() {
         }
       };
     });
-    showToast(`Todos marcados como Fez em "${atividade.titulo}"`);
+    showToast(`Nota máxima lançada para todos em "${atividade.titulo}"`);
   };
 
   // Save new or edited activity (with optional replication)
@@ -197,7 +197,7 @@ export default function App() {
     titulo,
     data,
     valorMax,
-    bimestre,
+    trimestre,
     turmasReplicar
   }) => {
     if (id) {
@@ -212,7 +212,7 @@ export default function App() {
             [turmaAtiva]: {
               ...turma,
               atividades: turma.atividades.map((a) =>
-                a.id === id ? { ...a, titulo, data, valorMax, bimestre } : a
+                a.id === id ? { ...a, titulo, data, valorMax, trimestre } : a
               )
             }
           }
@@ -240,7 +240,7 @@ export default function App() {
               titulo,
               data,
               valorMax,
-              bimestre
+              trimestre
             }
           ]
         };
@@ -248,8 +248,8 @@ export default function App() {
       return { ...prev, turmas: nextTurmas };
     });
 
-    if (bimestreFiltro !== 'todos' && Number(bimestreFiltro) !== Number(bimestre)) {
-      setBimestreFiltro(Number(bimestre));
+    if (trimestreFiltro !== 'todos' && Number(trimestreFiltro) !== Number(trimestre)) {
+      setTrimestreFiltro(Number(trimestre));
     }
     setAtividadeAtivaSalaId(newMainId);
 
@@ -405,7 +405,7 @@ export default function App() {
   };
 
   const handleExportCSV = () => {
-    exportTurmaCSV(turmaAtiva, dadosTurma, atividadesVisiveis, bimestreLabel);
+    exportTurmaCSV(turmaAtiva, dadosTurma, atividadesVisiveis, trimestreLabel);
     showToast(`Boletim CSV da turma ${turmaAtiva} exportado!`);
   };
 
@@ -451,8 +451,8 @@ export default function App() {
         }}
         modoVisualizacao={modoVisualizacao}
         onChangeModo={setModoVisualizacao}
-        bimestreFiltro={bimestreFiltro}
-        onChangeBimestre={setBimestreFiltro}
+        trimestreFiltro={trimestreFiltro}
+        onChangeTrimestre={setTrimestreFiltro}
         busca={busca}
         onChangeBusca={setBusca}
         totalAlunos={dadosTurma.alunos.length}
@@ -524,7 +524,7 @@ export default function App() {
         nomeTurma={turmaAtiva}
         turmaData={dadosTurma}
         atividadesVisiveis={atividadesVisiveis}
-        bimestreLabel={bimestreLabel}
+        trimestreLabel={trimestreLabel}
       />
 
       {/* Modals */}
@@ -536,7 +536,7 @@ export default function App() {
         }}
         turmaAtiva={turmaAtiva}
         turmasData={appData.turmas}
-        bimestrePadrao={bimestreFiltro}
+        trimestrePadrao={trimestreFiltro}
         atividadeEditando={atividadeEditando}
         onSave={handleSaveAtividade}
       />

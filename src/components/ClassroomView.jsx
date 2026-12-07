@@ -1,23 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Check,
   CheckCheck,
   ChevronLeft,
   ChevronRight,
   Edit3,
   FileCheck2,
-  Minus,
   Plus,
   Trash2,
-  X,
   MessageSquare,
   UserCog
 } from 'lucide-react';
 import {
-  STATUS_CONFIG,
+  MEDIA_APROVACAO,
   formatDateBR,
   formatScore,
   getEffectiveScore,
+  getScoreSteps,
+  inferStatusFromScore,
   registroKey,
   roundScore
 } from '../utils/storage';
@@ -25,9 +24,26 @@ import {
 const FILTROS_SALA = [
   { id: 'todos', label: 'Todos' },
   { id: 'pendentes', label: 'Pendentes' },
-  { id: 'nao_fez', label: 'Não fez' },
-  { id: 'fez', label: 'Fez' }
+  { id: 'na_media', label: 'Na média (≥ 6,0)' },
+  { id: 'abaixo', label: 'Abaixo (< 6,0)' },
+  { id: 'justificado', label: 'Justificado' }
 ];
+
+function formatStepLabel(step) {
+  return Number.isInteger(step) ? String(step) : formatScore(step);
+}
+
+function getStepActiveClass(step, valorMax) {
+  const max = Number(valorMax) > 0 ? Number(valorMax) : 10;
+  const score10 = (step / max) * 10;
+  if (score10 >= MEDIA_APROVACAO) {
+    return 'bg-emerald-600 text-white border-emerald-600 shadow-sm';
+  }
+  if (score10 >= 4) {
+    return 'bg-amber-500 text-white border-amber-500 shadow-sm';
+  }
+  return 'bg-rose-600 text-white border-rose-600 shadow-sm';
+}
 
 export default function ClassroomView({
   alunos,
@@ -54,31 +70,60 @@ export default function ClassroomView({
     : -1;
 
   const stats = useMemo(() => {
-    if (!atividadeAtual) return { fez: 0, parcial: 0, nao_fez: 0, justificado: 0, pendentes: 0 };
-    let fez = 0;
-    let parcial = 0;
-    let nao_fez = 0;
+    if (!atividadeAtual) {
+      return { na_media: 0, atencao: 0, abaixo_4: 0, abaixo: 0, justificado: 0, pendentes: 0 };
+    }
+    const maxVal = Number(atividadeAtual.valorMax) || 10;
+    let na_media = 0;
+    let atencao = 0;
+    let abaixo_4 = 0;
     let justificado = 0;
     let pendentes = 0;
 
     for (const aluno of alunos) {
       const reg = registros[registroKey(aluno.id, atividadeAtual.id)];
-      if (!reg?.status) pendentes++;
-      else if (reg.status === 'fez') fez++;
-      else if (reg.status === 'parcial') parcial++;
-      else if (reg.status === 'nao_fez') nao_fez++;
-      else if (reg.status === 'justificado') justificado++;
+      if (!reg?.status && (reg?.nota === null || reg?.nota === undefined)) {
+        pendentes++;
+      } else if (reg?.status === 'justificado') {
+        justificado++;
+      } else {
+        const sc = getEffectiveScore(reg, maxVal);
+        if (sc === null) {
+          pendentes++;
+        } else {
+          const score10 = (sc / maxVal) * 10;
+          if (score10 >= MEDIA_APROVACAO) na_media++;
+          else if (score10 >= 4) atencao++;
+          else abaixo_4++;
+        }
+      }
     }
-    return { fez, parcial, nao_fez, justificado, pendentes };
+    return {
+      na_media,
+      atencao,
+      abaixo_4,
+      abaixo: atencao + abaixo_4,
+      justificado,
+      pendentes
+    };
   }, [alunos, atividadeAtual, registros]);
 
   const alunosFiltrados = useMemo(() => {
     if (!atividadeAtual) return [];
     if (filtroStatus === 'todos') return alunos;
+    const maxVal = Number(atividadeAtual.valorMax) || 10;
     return alunos.filter((aluno) => {
       const reg = registros[registroKey(aluno.id, atividadeAtual.id)];
-      if (filtroStatus === 'pendentes') return !reg?.status;
-      return reg?.status === filtroStatus;
+      const isJust = reg?.status === 'justificado';
+      const sc = getEffectiveScore(reg, maxVal);
+
+      if (filtroStatus === 'pendentes') return !isJust && sc === null;
+      if (filtroStatus === 'justificado') return isJust;
+      if (sc === null || isJust) return false;
+      const score10 = (sc / maxVal) * 10;
+      if (filtroStatus === 'na_media') return score10 >= MEDIA_APROVACAO;
+      if (filtroStatus === 'abaixo') return score10 < MEDIA_APROVACAO;
+      return true;
     });
   }, [alunos, atividadeAtual, registros, filtroStatus]);
 
@@ -106,45 +151,34 @@ export default function ClassroomView({
     );
   }
 
+  const maxVal = Number(atividadeAtual.valorMax) || 10;
+  const steps = getScoreSteps(maxVal);
   const avaliados = alunos.length - stats.pendentes;
   const pctConcluido = alunos.length > 0 ? Math.round((avaliados / alunos.length) * 100) : 0;
 
-  const handleToggleStatus = (alunoId, targetStatus) => {
+  const handleSelectStepScore = (alunoId, stepValue) => {
     const reg = registros[registroKey(alunoId, atividadeAtual.id)];
-    const nextStatus = reg?.status === targetStatus ? null : targetStatus;
-    onSetRegistro(alunoId, atividadeAtual.id, nextStatus, atividadeAtual.valorMax);
-  };
+    const currentScore = getEffectiveScore(reg, maxVal);
 
-  const handleStepScore = (alunoId, delta) => {
-    const reg = registros[registroKey(alunoId, atividadeAtual.id)];
-    const current = getEffectiveScore(reg, atividadeAtual.valorMax) ?? 0;
-    const nextVal = Math.max(0, roundScore(current + delta));
-    const max = Number(atividadeAtual.valorMax) || 1;
-    let inferredStatus = 'parcial';
-    if (nextVal >= max) inferredStatus = 'fez';
-    else if (nextVal === 0) inferredStatus = 'nao_fez';
-    onSetRegistro(alunoId, atividadeAtual.id, inferredStatus, atividadeAtual.valorMax, {
-      nota: nextVal
-    });
-  };
-
-  const handleScoreInput = (alunoId, rawVal) => {
-    const cleaned = rawVal.replace(',', '.');
-    if (cleaned === '') {
-      onSetRegistro(alunoId, atividadeAtual.id, undefined, atividadeAtual.valorMax, {
-        nota: null
-      });
+    if (
+      reg?.status !== 'justificado' &&
+      currentScore !== null &&
+      Math.abs(roundScore(currentScore) - roundScore(stepValue)) < 0.001
+    ) {
+      onSetRegistro(alunoId, atividadeAtual.id, null, maxVal, { nota: null });
       return;
     }
-    const parsed = parseFloat(cleaned);
-    if (Number.isNaN(parsed) || parsed < 0) return;
-    const max = Number(atividadeAtual.valorMax) || 1;
-    let inferredStatus = 'parcial';
-    if (parsed >= max) inferredStatus = 'fez';
-    else if (parsed === 0) inferredStatus = 'nao_fez';
-    onSetRegistro(alunoId, atividadeAtual.id, inferredStatus, atividadeAtual.valorMax, {
-      nota: parsed
+
+    const inferredStatus = inferStatusFromScore(stepValue, maxVal);
+    onSetRegistro(alunoId, atividadeAtual.id, inferredStatus, maxVal, {
+      nota: roundScore(stepValue)
     });
+  };
+
+  const handleToggleJustificado = (alunoId) => {
+    const reg = registros[registroKey(alunoId, atividadeAtual.id)];
+    const nextStatus = reg?.status === 'justificado' ? null : 'justificado';
+    onSetRegistro(alunoId, atividadeAtual.id, nextStatus, maxVal, { nota: null });
   };
 
   return (
@@ -170,7 +204,7 @@ export default function ClassroomView({
           >
             {atividades.map((atv) => (
               <option key={atv.id} value={atv.id}>
-                {atv.titulo} ({atv.bimestre}º Bim • {formatDateBR(atv.data)} • Max{' '}
+                {atv.titulo} ({atv.trimestre}º Trim • {formatDateBR(atv.data)} • Max{' '}
                 {formatScore(atv.valorMax)})
               </option>
             ))}
@@ -212,13 +246,13 @@ export default function ClassroomView({
                 {avaliados}/{alunos.length} avaliados ({pctConcluido}%)
               </span>
               <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
-                Fez: {stats.fez}
+                Na média: {stats.na_media}
               </span>
               <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
-                Parcial: {stats.parcial}
+                Atenção: {stats.atencao}
               </span>
               <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-semibold">
-                Não: {stats.nao_fez}
+                Abaixo: {stats.abaixo_4}
               </span>
               <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-semibold">
                 Just.: {stats.justificado}
@@ -231,7 +265,7 @@ export default function ClassroomView({
               className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-semibold px-3 py-1.5 rounded-xl transition shadow-sm"
             >
               <CheckCheck className="w-4 h-4" />
-              <span>Marcar Todos como Feito</span>
+              <span>Lançar Nota Máxima ({formatScore(maxVal)})</span>
             </button>
           </div>
 
@@ -240,15 +274,15 @@ export default function ClassroomView({
               <>
                 <div
                   className="bg-emerald-500 transition-all duration-300"
-                  style={{ width: `${(stats.fez / alunos.length) * 100}%` }}
+                  style={{ width: `${(stats.na_media / alunos.length) * 100}%` }}
                 />
                 <div
                   className="bg-amber-400 transition-all duration-300"
-                  style={{ width: `${(stats.parcial / alunos.length) * 100}%` }}
+                  style={{ width: `${(stats.atencao / alunos.length) * 100}%` }}
                 />
                 <div
                   className="bg-rose-500 transition-all duration-300"
-                  style={{ width: `${(stats.nao_fez / alunos.length) * 100}%` }}
+                  style={{ width: `${(stats.abaixo_4 / alunos.length) * 100}%` }}
                 />
                 <div
                   className="bg-sky-500 transition-all duration-300"
@@ -304,19 +338,29 @@ export default function ClassroomView({
           {alunosFiltrados.map((aluno) => {
             const originalIndex = alunos.findIndex((a) => a.id === aluno.id);
             const reg = registros[registroKey(aluno.id, atividadeAtual.id)];
-            const status = reg?.status || null;
-            const score = getEffectiveScore(reg, atividadeAtual.valorMax);
+            const isJustificado = reg?.status === 'justificado';
+            const score = getEffectiveScore(reg, maxVal);
+            const score10 = score !== null ? (score / maxVal) * 10 : null;
 
-            const borderLeftClass =
-              status === 'fez'
-                ? 'border-l-emerald-500'
-                : status === 'parcial'
-                ? 'border-l-amber-400'
-                : status === 'nao_fez'
-                ? 'border-l-rose-500'
-                : status === 'justificado'
-                ? 'border-l-sky-500'
-                : 'border-l-slate-300';
+            const borderLeftClass = isJustificado
+              ? 'border-l-sky-500'
+              : score10 === null
+              ? 'border-l-slate-300'
+              : score10 >= MEDIA_APROVACAO
+              ? 'border-l-emerald-500'
+              : score10 >= 4
+              ? 'border-l-amber-400'
+              : 'border-l-rose-500';
+
+            const badgeClass = isJustificado
+              ? 'bg-sky-50 text-sky-700'
+              : score10 === null
+              ? 'bg-slate-100 text-slate-500'
+              : score10 >= MEDIA_APROVACAO
+              ? 'bg-emerald-50 text-emerald-700'
+              : score10 >= 4
+              ? 'bg-amber-50 text-amber-700'
+              : 'bg-rose-50 text-rose-700';
 
             return (
               <div
@@ -342,20 +386,8 @@ export default function ClassroomView({
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
-                    <span
-                      className={`px-2.5 py-1 rounded-xl text-sm font-bold ${
-                        status === 'fez'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : status === 'parcial'
-                          ? 'bg-amber-50 text-amber-700'
-                          : status === 'nao_fez'
-                          ? 'bg-rose-50 text-rose-700'
-                          : status === 'justificado'
-                          ? 'bg-sky-50 text-sky-700'
-                          : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {score !== null ? formatScore(score) : status === 'justificado' ? 'Just.' : '—'}
+                    <span className={`px-2.5 py-1 rounded-xl text-sm font-bold ${badgeClass}`}>
+                      {isJustificado ? 'Just.' : score !== null ? formatScore(score) : '—'}
                     </span>
                     <button
                       type="button"
@@ -368,91 +400,49 @@ export default function ClassroomView({
                   </div>
                 </div>
 
-                {/* 4 Large Tactile Status Buttons */}
-                <div className="grid grid-cols-4 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleStatus(aluno.id, 'fez')}
-                    className={`flex flex-col items-center justify-center gap-0.5 min-h-[52px] rounded-xl border font-bold text-xs transition active:scale-95 ${
-                      status === 'fez'
-                        ? STATUS_CONFIG.fez.activeButtonClass
-                        : STATUS_CONFIG.fez.inactiveButtonClass
-                    }`}
-                  >
-                    <Check className="w-4 h-4 stroke-[2.6]" />
-                    <span>Fez</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleToggleStatus(aluno.id, 'parcial')}
-                    className={`flex flex-col items-center justify-center gap-0.5 min-h-[52px] rounded-xl border font-bold text-xs transition active:scale-95 ${
-                      status === 'parcial'
-                        ? STATUS_CONFIG.parcial.activeButtonClass
-                        : STATUS_CONFIG.parcial.inactiveButtonClass
-                    }`}
-                  >
-                    <Minus className="w-4 h-4 stroke-[2.6]" />
-                    <span>Parcial</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleToggleStatus(aluno.id, 'nao_fez')}
-                    className={`flex flex-col items-center justify-center gap-0.5 min-h-[52px] rounded-xl border font-bold text-xs transition active:scale-95 ${
-                      status === 'nao_fez'
-                        ? STATUS_CONFIG.nao_fez.activeButtonClass
-                        : STATUS_CONFIG.nao_fez.inactiveButtonClass
-                    }`}
-                  >
-                    <X className="w-4 h-4 stroke-[2.6]" />
-                    <span>Não fez</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleToggleStatus(aluno.id, 'justificado')}
-                    className={`flex flex-col items-center justify-center gap-0.5 min-h-[52px] rounded-xl border font-bold text-xs transition active:scale-95 ${
-                      status === 'justificado'
-                        ? STATUS_CONFIG.justificado.activeButtonClass
-                        : STATUS_CONFIG.justificado.inactiveButtonClass
-                    }`}
-                  >
-                    <FileCheck2 className="w-4 h-4 stroke-[2.2]" />
-                    <span>Justif.</span>
-                  </button>
+                {/* 6 Large Tactile Score Scale Buttons (0, 2, 4, 6, 8, 10) */}
+                <div className="grid grid-cols-6 gap-1.5">
+                  {steps.map((step) => {
+                    const isSelected =
+                      !isJustificado &&
+                      score !== null &&
+                      Math.abs(roundScore(score) - roundScore(step)) < 0.001;
+                    return (
+                      <button
+                        key={step}
+                        type="button"
+                        onClick={() => handleSelectStepScore(aluno.id, step)}
+                        className={`flex items-center justify-center min-h-[48px] rounded-xl border font-bold text-sm transition active:scale-95 ${
+                          isSelected
+                            ? getStepActiveClass(step, maxVal)
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                        title={
+                          isSelected
+                            ? `Nota ${formatScore(step)} (toque novamente para limpar)`
+                            : `Lançar ${formatScore(step)}`
+                        }
+                      >
+                        {formatStepLabel(step)}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* Quick Score & Observation Row */}
+                {/* Justificado + Observation Row */}
                 <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleStepScore(aluno.id, -0.5)}
-                      className="w-7 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold text-sm flex items-center justify-center"
-                      aria-label="Diminuir 0,5"
-                    >
-                      -
-                    </button>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0"
-                      inputMode="decimal"
-                      value={score === null ? '' : score}
-                      onChange={(e) => handleScoreInput(aluno.id, e.target.value)}
-                      placeholder="Nota"
-                      className="w-14 h-8 text-center text-xs font-bold bg-slate-50 focus:bg-white border border-slate-200 focus:border-blue-500 rounded-lg outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleStepScore(aluno.id, 0.5)}
-                      className="w-7 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold text-sm flex items-center justify-center"
-                      aria-label="Aumentar 0,5"
-                    >
-                      +
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleJustificado(aluno.id)}
+                    className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-bold transition active:scale-95 shrink-0 ${
+                      isJustificado
+                        ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-sky-50 hover:text-sky-700'
+                    }`}
+                  >
+                    <FileCheck2 className="w-3.5 h-3.5" />
+                    <span>Justificado</span>
+                  </button>
 
                   <div className="relative flex-1 min-w-0">
                     <MessageSquare className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -464,7 +454,7 @@ export default function ClassroomView({
                           aluno.id,
                           atividadeAtual.id,
                           undefined,
-                          atividadeAtual.valorMax,
+                          maxVal,
                           { obs: e.target.value }
                         )
                       }

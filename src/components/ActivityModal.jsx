@@ -1,23 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { X, Copy, Calendar, Award, Layers } from 'lucide-react';
 import { ORDEM_TURMAS } from '../data/turmas2026';
-import { getTodayISO, getTurmasMesmoAno } from '../utils/storage';
+import { getScoreSteps, getTodayISO, getTurmasMesmoAno } from '../utils/storage';
 
-const PRESET_VALORES = [0.5, 1.0, 2.0, 5.0, 10.0];
+const PRESET_VALORES = [2.0, 4.0, 6.0, 8.0, 10.0];
 
 export default function ActivityModal({
   isOpen,
   onClose,
   turmaAtiva,
   turmasData,
-  bimestrePadrao,
+  trimestrePadrao,
   atividadeEditando,
   onSave
 }) {
   const [titulo, setTitulo] = useState('');
   const [data, setData] = useState(getTodayISO());
-  const [valorMax, setValorMax] = useState('1.0');
-  const [bimestre, setBimestre] = useState(1);
+  const [valorMax, setValorMax] = useState('10.0');
+  const [trimestre, setTrimestre] = useState(1);
   const [turmasReplicar, setTurmasReplicar] = useState([]);
 
   useEffect(() => {
@@ -25,22 +25,27 @@ export default function ActivityModal({
     if (atividadeEditando) {
       setTitulo(atividadeEditando.titulo || '');
       setData(atividadeEditando.data || getTodayISO());
-      setValorMax(String(atividadeEditando.valorMax ?? 1));
-      setBimestre(Number(atividadeEditando.bimestre) || 1);
+      setValorMax(String(atividadeEditando.valorMax ?? 10));
+      setTrimestre(Number(atividadeEditando.trimestre) || 1);
       setTurmasReplicar([]);
     } else {
       setTitulo('');
       setData(getTodayISO());
-      setValorMax('1.0');
-      setBimestre(typeof bimestrePadrao === 'number' ? bimestrePadrao : 1);
+      setValorMax('10.0');
+      setTrimestre(typeof trimestrePadrao === 'number' ? trimestrePadrao : 1);
       setTurmasReplicar([]);
     }
-  }, [isOpen, atividadeEditando, bimestrePadrao]);
+  }, [isOpen, atividadeEditando, trimestrePadrao]);
 
   if (!isOpen) return null;
 
   const outrasTurmas = ORDEM_TURMAS.filter((t) => t !== turmaAtiva);
   const mesmoAno = getTurmasMesmoAno(turmaAtiva);
+  const valorMaxNum = parseFloat(String(valorMax).replace(',', '.'));
+  const escalaPreview =
+    !Number.isNaN(valorMaxNum) && valorMaxNum > 0
+      ? getScoreSteps(valorMaxNum)
+      : getScoreSteps(10);
 
   const toggleTurma = (nomeTurma) => {
     setTurmasReplicar((prev) =>
@@ -62,7 +67,7 @@ export default function ActivityModal({
       titulo: tituloLimpo,
       data: data || getTodayISO(),
       valorMax: valorNum,
-      bimestre: Number(bimestre) || 1,
+      trimestre: Number(trimestre) || 1,
       turmasReplicar: atividadeEditando ? [] : turmasReplicar
     });
     onClose();
@@ -137,8 +142,8 @@ export default function ActivityModal({
               </label>
               <input
                 type="number"
-                step="0.1"
-                min="0.1"
+                step="0.5"
+                min="0.5"
                 required
                 inputMode="decimal"
                 value={valorMax}
@@ -148,47 +153,57 @@ export default function ActivityModal({
             </div>
           </div>
 
-          {/* Quick Score Presets */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-xs text-slate-500 mr-1">Valores rápidos:</span>
-            {PRESET_VALORES.map((val) => {
-              const active = Number(valorMax) === val;
-              return (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setValorMax(val.toFixed(1))}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
-                    active
-                      ? 'bg-blue-900 text-white border-blue-900'
-                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {val.toFixed(1).replace('.', ',')}
-                </button>
-              );
-            })}
+          {/* Quick Score Presets + Scale Preview */}
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs text-slate-500 mr-1">Valores rápidos:</span>
+              {PRESET_VALORES.map((val) => {
+                const active = Number(valorMax) === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setValorMax(val.toFixed(1))}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+                      active
+                        ? 'bg-blue-900 text-white border-blue-900'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {val.toFixed(1).replace('.', ',')}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Escala de pontuação:{' '}
+              <strong className="text-slate-700">
+                {escalaPreview
+                  .map((v) => (Number.isInteger(v) ? String(v) : v.toFixed(1).replace('.', ',')))
+                  .join(' • ')}
+              </strong>
+            </p>
           </div>
 
-          {/* Bimestre */}
+          {/* Trimestre */}
           <div>
             <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
               <Layers className="w-3.5 h-3.5" />
-              Bimestre
+              Trimestre
             </label>
-            <div className="grid grid-cols-4 gap-2">
-              {[1, 2, 3, 4].map((b) => (
+            <div className="grid grid-cols-3 gap-2">
+              {[1, 2, 3].map((t) => (
                 <button
-                  key={b}
+                  key={t}
                   type="button"
-                  onClick={() => setBimestre(b)}
+                  onClick={() => setTrimestre(t)}
                   className={`py-2.5 rounded-xl text-xs sm:text-sm font-bold border transition active:scale-95 ${
-                    bimestre === b
+                    trimestre === t
                       ? 'bg-blue-900 text-white border-blue-900 shadow-sm'
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  {b}º Bim
+                  {t}º Trim
                 </button>
               ))}
             </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  MEDIA_APROVACAO,
   STATUS_CONFIG,
   calcularEstatisticasTurma,
   calcularResumoAluno,
@@ -13,7 +14,7 @@ export default function PrintReport({
   nomeTurma,
   turmaData,
   atividadesVisiveis,
-  bimestreLabel
+  trimestreLabel
 }) {
   const { alunos, registros } = turmaData;
   const stats = calcularEstatisticasTurma(alunos, atividadesVisiveis, registros);
@@ -33,7 +34,7 @@ export default function PrintReport({
           </h1>
           <p className="text-xs text-slate-700 mt-0.5">
             Turma: <strong>{nomeTurma}</strong> &nbsp;|&nbsp; Período:{' '}
-            <strong>{bimestreLabel}</strong> &nbsp;|&nbsp; Total de Alunos:{' '}
+            <strong>{trimestreLabel}</strong> &nbsp;|&nbsp; Total de Alunos:{' '}
             <strong>{alunos.length}</strong> &nbsp;|&nbsp; Média Geral:{' '}
             <strong>
               {stats.mediaGeral10 !== null ? formatScore(stats.mediaGeral10) : '—'}
@@ -61,7 +62,7 @@ export default function PrintReport({
               >
                 <div className="font-bold">{atv.titulo}</div>
                 <div className="text-[9px] font-normal text-slate-600">
-                  {formatDateBR(atv.data)} • Max {formatScore(atv.valorMax)}
+                  {atv.trimestre}ºT • {formatDateBR(atv.data)} • Max {formatScore(atv.valorMax)}
                 </div>
               </th>
             ))}
@@ -76,6 +77,14 @@ export default function PrintReport({
         <tbody>
           {alunos.map((aluno, idx) => {
             const resumo = calcularResumoAluno(aluno, atividadesVisiveis, registros);
+            const mediaClass =
+              resumo.media10 === null
+                ? ''
+                : resumo.media10 >= MEDIA_APROVACAO
+                ? 'text-emerald-800'
+                : resumo.media10 >= 4
+                ? 'text-amber-700'
+                : 'text-rose-700';
             return (
               <tr key={aluno.id} className={idx % 2 === 1 ? 'bg-slate-50/70' : ''}>
                 <td className="border border-slate-300 px-1.5 py-1 text-center font-mono">
@@ -109,7 +118,7 @@ export default function PrintReport({
                     ? `${formatScore(resumo.totalObtido)}/${formatScore(resumo.totalPossivel)}`
                     : '—'}
                 </td>
-                <td className="border border-slate-300 px-2 py-1 text-center font-bold">
+                <td className={`border border-slate-300 px-2 py-1 text-center font-bold ${mediaClass}`}>
                   {resumo.media10 !== null ? formatScore(resumo.media10) : '—'}
                 </td>
               </tr>
@@ -120,7 +129,7 @@ export default function PrintReport({
 
       {/* Signature Footer */}
       <div className="mt-8 flex items-center justify-between text-xs text-slate-600">
-        <div>Legenda: Just. = Justificado (não penaliza média)</div>
+        <div>Legenda: Média mínima 6,0 • Just. = Justificado (não penaliza média)</div>
         <div className="text-center w-64">
           <div className="border-t border-slate-600 pt-1">
             Assinatura do(a) Professor(a)
